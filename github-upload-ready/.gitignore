@@ -1,0 +1,10 @@
+node_modules/
+.vercel/
+.vercel-global/
+.tmp-tools/
+.env
+.env.local
+.env.production
+.env.production.local
+vercel-environment-import.env
+npm-debug.log*

@@ -1,0 +1,191 @@
+<!doctype html>
+<html lang="zh-Hant">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <meta name="description" content="智慧刀具管理、領退料、報廢、QR Code 與安全庫存通知系統">
+  <title>智慧刀具管理系統</title>
+  <link rel="preconnect" href="https://fonts.googleapis.com">
+  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+  <link href="https://fonts.googleapis.com/css2?family=Noto+Sans+TC:wght@400;500;600;700;800&family=Roboto+Mono:wght@500;600;700&display=swap" rel="stylesheet">
+  <link rel="stylesheet" href="styles.css">
+  <script src="https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2"></script>
+  <script src="https://static.line-scdn.net/liff/edge/2/sdk.js"></script>
+</head>
+<body>
+  <div class="loading-screen" id="loading-screen">
+    <div class="loading-mark">ST</div>
+    <strong>正在連接刀具管理系統</strong>
+    <small id="loading-message">初始化 LINE LIFF...</small>
+    <div class="loading-help" id="loading-help" hidden>
+      <p>正式版必須透過 Vercel 網址開啟，不能直接雙擊 HTML。</p>
+      <button type="button" onclick="window.location.reload()">重新載入</button>
+    </div>
+  </div>
+
+  <aside class="sidebar">
+    <div class="brand">
+      <img src="長陞工業有限公司_Logo.png" alt="公司 Logo">
+      <div><strong>智慧刀具管理</strong><span>SMART TOOL CONTROL</span></div>
+    </div>
+    <nav>
+      <button class="nav-item active" data-view="dashboard"><span>01</span>總覽儀表板</button>
+      <p class="nav-label">刀具主檔</p>
+      <button class="nav-item" data-view="holders"><span>H</span>刀桿管理</button>
+      <button class="nav-item" data-view="inserts"><span>I</span>刀片管理</button>
+      <button class="nav-item" data-view="drills"><span>D</span>鑽頭管理</button>
+      <p class="nav-label">現場作業</p>
+      <button class="nav-item" data-view="issues"><span>WO</span>領退料紀錄</button>
+      <button class="nav-item" data-view="qr"><span>QR</span>QR Code 管理</button>
+    </nav>
+    <div class="sidebar-foot">
+      <img id="user-picture" alt="">
+      <div><strong id="user-name">LINE 使用者</strong><small id="user-role">讀取身分中</small></div>
+    </div>
+  </aside>
+
+  <main class="app">
+    <header class="topbar">
+      <button class="mobile-menu" aria-label="開啟選單">☰</button>
+      <div><p>智慧刀具管理 / <span id="breadcrumb">總覽儀表板</span></p><h1 id="page-title">現場庫存與領用狀況</h1></div>
+      <button class="btn primary" id="quick-issue">＋ 快速領退料</button>
+    </header>
+
+    <section class="view active" id="dashboard-view">
+      <div class="hero">
+        <div><p>SHOP FLOOR CONTROL</p><h2>刀具庫存、工單領用與安全存量，一個畫面掌握。</h2></div>
+        <div class="hero-date" id="today-label"></div>
+      </div>
+      <div class="stat-grid">
+        <article class="stat"><span>刀具品項</span><strong id="stat-items">0</strong><small>刀桿、刀片與鑽頭</small></article>
+        <article class="stat"><span>今日作業</span><strong id="stat-today">0</strong><small>今日領料、退庫與報廢</small></article>
+        <article class="stat warning"><span>低庫存提醒</span><strong id="stat-low">0</strong><small>刀片與鑽頭低於安全庫存</small></article>
+        <article class="stat danger"><span>待處理鑽頭</span><strong id="stat-regrind">0</strong><small>狀態為待研磨或報廢</small></article>
+      </div>
+      <div class="dashboard-grid">
+        <section class="card">
+          <div class="card-head"><div><span class="step">STOCK</span><h2>安全庫存提醒</h2></div><button class="text-btn go-view" data-target="inserts">查看刀片</button></div>
+          <div id="dashboard-stock" class="stack-list"></div>
+        </section>
+        <section class="card">
+          <div class="card-head"><div><span class="step">LOG</span><h2>最近領退料</h2></div><button class="text-btn go-view" data-target="issues">查看全部</button></div>
+          <div id="dashboard-issues" class="stack-list"></div>
+        </section>
+      </div>
+    </section>
+
+    <section class="view" id="holders-view">
+      <div class="view-toolbar"><div class="search-box">⌕<input id="holder-search" placeholder="搜尋刀桿品號、名稱、規格或儲位"></div><button class="btn primary add-item admin-only" data-type="holder">＋ 新增刀桿</button></div>
+      <section class="card list-card"><div class="card-head"><div><span class="step">HOLDER</span><h2>刀桿主檔</h2></div><strong id="holder-count" class="count-badge">0 項</strong></div>
+        <div class="table-wrap"><table><thead><tr><th>刀桿品號</th><th>刀桿名稱</th><th>品牌 / 規格</th><th>狀態</th><th>庫存</th><th>儲位</th><th>操作</th></tr></thead><tbody id="holder-list"></tbody></table></div>
+      </section>
+    </section>
+
+    <section class="view" id="inserts-view">
+      <div class="view-toolbar"><div class="search-box">⌕<input id="insert-search" placeholder="搜尋刀片品號、品牌、材質或加工材料"></div><button class="btn primary add-item admin-only" data-type="insert">＋ 新增刀片</button></div>
+      <section class="card list-card"><div class="card-head"><div><span class="step">INSERT</span><h2>刀片庫存</h2></div><strong id="insert-count" class="count-badge">0 項</strong></div>
+        <div class="table-wrap"><table><thead><tr><th>預覽 / 刀片品號</th><th>品牌 / 材質</th><th>加工材料</th><th>單價</th><th>庫存 / 安全</th><th>儲位</th><th>操作</th></tr></thead><tbody id="insert-list"></tbody></table></div>
+      </section>
+    </section>
+
+    <section class="view" id="drills-view">
+      <div class="view-toolbar"><div class="search-box">⌕<input id="drill-search" placeholder="搜尋鑽頭品號、規格、材質或儲位"></div><button class="btn primary add-item admin-only" data-type="drill">＋ 新增鑽頭</button></div>
+      <section class="card list-card"><div class="card-head"><div><span class="step">DRILL</span><h2>鑽頭管理</h2></div><strong id="drill-count" class="count-badge">0 項</strong></div>
+        <div class="table-wrap"><table><thead><tr><th>品號</th><th>規格</th><th>材質</th><th>研磨次數</th><th>狀態</th><th>庫存 / 安全</th><th>儲位</th><th>操作</th></tr></thead><tbody id="drill-list"></tbody></table></div>
+      </section>
+    </section>
+
+    <section class="view" id="issues-view">
+      <div class="view-toolbar">
+        <div class="filter-group"><div class="search-box">⌕<input id="issue-search" placeholder="搜尋工單、機台、操作人員或品號"></div><select id="issue-filter"><option value="">全部作業</option><option value="out">領料</option><option value="return">退庫</option><option value="scrap">報廢</option></select></div>
+        <button class="btn primary open-issue">＋ 新增領退料</button>
+      </div>
+      <section class="card list-card"><div class="card-head"><div><span class="step">WORK ORDER</span><h2>領退料與報廢紀錄</h2></div><strong id="issue-count" class="count-badge">0 筆</strong></div>
+        <div class="table-wrap"><table><thead><tr><th>時間</th><th>工單 / 產品</th><th>機台</th><th>操作人員</th><th>刀具</th><th>動作</th><th>數量</th><th>備註</th></tr></thead><tbody id="issue-list"></tbody></table></div>
+      </section>
+    </section>
+
+    <section class="view" id="qr-view">
+      <div class="view-toolbar"><div class="search-box">⌕<input id="qr-search" placeholder="搜尋刀具品號或儲位"></div><select id="qr-filter"><option value="">全部類型</option><option value="holder">刀桿</option><option value="insert">刀片</option><option value="drill">鑽頭</option></select></div>
+      <section class="card"><div class="card-head"><div><span class="step">QR</span><h2>刀具 QR Code</h2></div><small>掃描後開啟 LIFF，直接進入該刀具的領退料畫面</small></div><div class="qr-grid" id="qr-list"></div></section>
+    </section>
+  </main>
+
+  <nav class="mobile-bottom-nav" aria-label="手機版主選單">
+    <button class="mobile-nav-item active" data-mobile-view="dashboard"><span>01</span>總覽</button>
+    <button class="mobile-nav-item" data-mobile-view="holders"><span>H</span>刀桿</button>
+    <button class="mobile-nav-item" data-mobile-view="inserts"><span>I</span>刀片</button>
+    <button class="mobile-nav-item" data-mobile-view="drills"><span>D</span>鑽頭</button>
+    <button class="mobile-nav-item" data-mobile-view="issues"><span>WO</span>領退</button>
+    <button class="mobile-nav-item" data-mobile-view="qr"><span>QR</span>掃碼</button>
+  </nav>
+
+  <div class="modal" id="item-modal" aria-hidden="true"><div class="modal-panel wide">
+    <div class="modal-head"><div><small>MASTER DATA</small><h2 id="item-modal-title">新增刀具</h2></div><button class="icon-btn close-modal" type="button">×</button></div>
+    <form id="item-form" class="form-grid">
+      <input type="hidden" id="item-id"><input type="hidden" id="item-type">
+      <label>品號<input id="item-code" required placeholder="例如 CNMG120408"></label>
+      <label class="holder-field">名稱<input id="item-name" placeholder="例如 外徑車刀桿"></label>
+      <label class="holder-field insert-field">品牌<input id="item-brand" placeholder="Sandvik / Mitsubishi"></label>
+      <label class="holder-field drill-field">規格<input id="item-spec" placeholder="MTJNR1616H11 / Ø10"></label>
+      <label class="insert-field drill-field">材質<input id="item-material" placeholder="VP15TF / 鎢鋼"></label>
+      <label class="insert-field">加工材料<input id="item-work-material" placeholder="S45C、不鏽鋼、鋁"></label>
+      <label class="insert-field">刀具預覽圖網址<input id="item-image-url" type="url" placeholder="https://.../insert-photo.jpg"></label>
+      <label class="insert-field drill-field">單價<input id="item-price" type="number" min="0" step="0.01" placeholder="85"></label>
+      <label>庫存<input id="item-stock" type="number" min="0" step="0.01" required></label>
+      <label class="insert-field drill-field">安全庫存<input id="item-safety" type="number" min="0" step="0.01"></label>
+      <label>儲位<input id="item-location" placeholder="B-02-01"></label>
+      <label class="holder-field drill-field">狀態<select id="item-status"><option>可使用</option><option>使用中</option><option>待研磨</option><option>停用</option><option>報廢</option></select></label>
+      <label class="drill-field">已研磨次數<input id="item-regrinds" type="number" min="0"></label>
+      <label class="drill-field">最大研磨次數<input id="item-max-regrinds" type="number" min="0"></label>
+      <div class="modal-actions full"><button type="button" class="btn secondary close-modal">取消</button><button type="submit" class="btn primary">儲存資料</button></div>
+    </form>
+  </div></div>
+
+  <div class="modal" id="issue-modal" aria-hidden="true"><div class="modal-panel">
+    <div class="modal-head"><div><small>WORK ORDER ISSUE</small><h2>領料 / 退庫 / 報廢</h2></div><button class="icon-btn close-modal" type="button">×</button></div>
+    <form id="issue-form" class="form-grid">
+      <label>作業<select id="issue-action"><option value="out">領料</option><option value="return">退庫</option><option value="scrap">報廢</option></select></label>
+      <label>日期<input id="issue-date" type="date" readonly></label>
+      <label>工單<input id="issue-work-order" required placeholder="WO-25061001"></label>
+      <label>產品<input id="issue-product" placeholder="產品 A"></label>
+      <label>機台<input id="issue-machine" placeholder="CNC-08"></label>
+      <label>操作人員<input id="issue-person" readonly></label>
+      <label>刀具類型<select id="issue-tool-type"><option value="insert">刀片</option><option value="holder">刀桿</option><option value="drill">鑽頭</option></select></label>
+      <label>刀具<select id="issue-tool" required></select></label>
+      <label>數量<input id="issue-qty" type="number" min="0.01" step="0.01" value="1" required><small id="issue-stock-hint"></small></label>
+      <label class="full">備註<textarea id="issue-note" rows="2" placeholder="報廢時請填寫原因"></textarea></label>
+      <div class="modal-actions full"><button type="button" class="btn secondary close-modal">取消</button><button type="submit" class="btn primary">確認送出</button></div>
+    </form>
+  </div></div>
+
+  <div class="modal" id="qr-modal" aria-hidden="true"><div class="modal-panel qr-detail">
+    <div class="modal-head"><div><small>QUICK ACTION</small><h2 id="qr-detail-code">刀具 QR</h2></div><button class="icon-btn close-modal" type="button">×</button></div>
+    <div id="qr-detail-body"></div>
+    <div class="quick-actions"><button class="btn primary qr-action" data-action="out">領料</button><button class="btn secondary qr-action" data-action="return">退庫</button><button class="btn danger-btn qr-action" data-action="scrap">報廢</button></div>
+  </div></div>
+
+  <div class="toast" id="toast"></div>
+  <script>
+    window.__TOOL_APP_MODULE_LOADED__ = false;
+    window.addEventListener("DOMContentLoaded", function () {
+      if (window.location.protocol === "file:") {
+        document.getElementById("loading-screen").classList.add("error");
+        document.getElementById("loading-message").textContent =
+          "不能直接雙擊 HTML。請部署到 Vercel，或使用 vercel dev 啟動。";
+        document.getElementById("loading-help").hidden = false;
+        return;
+      }
+
+      window.setTimeout(function () {
+        if (window.__TOOL_APP_MODULE_LOADED__) return;
+        document.getElementById("loading-screen").classList.add("error");
+        document.getElementById("loading-message").textContent =
+          "前端程式載入失敗，請檢查網路連線後重新整理。";
+        document.getElementById("loading-help").hidden = false;
+      }, 8000);
+    });
+  </script>
+  <script type="module" src="script.js"></script>
+</body>
+</html>

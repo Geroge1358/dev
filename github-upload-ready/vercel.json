@@ -1,0 +1,20 @@
+{
+  "version": 2,
+  "cleanUrls": true,
+  "rewrites": [
+    {
+      "source": "/",
+      "destination": "/tool-inventory-system.html"
+    },
+    {
+      "source": "/tool-inventory-system",
+      "destination": "/tool-inventory-system.html"
+    }
+  ],
+  "crons": [
+    {
+      "path": "/api/cron/daily-report",
+      "schedule": "0 12 * * *"
+    }
+  ]
+}
